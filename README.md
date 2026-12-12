@@ -99,26 +99,9 @@ Measured with GHC 9.12 on aarch64:
 |100000|1.435 s|7.941 s|5.53x|70.4 ms|0.05x|
 |1000000|14.366 s|101.342 s|7.05x|689 ms|0.05x|
 
-If you are not convinced by synthetic data,
-here are benchmarks for
-[`blaze-markup` after migration to `Data.Text.Builder.Linear`](https://github.com/Bodigrim/blaze-markup):
-
-```
-bigTable
-  992  μs ±  80 μs, 49% less than baseline
-basic
-  4.35 μs ± 376 ns, 47% less than baseline
-wideTree
-  1.26 ms ±  85 μs, 53% less than baseline
-wideTreeEscaping
-  217  μs ± 7.8 μs, 58% less than baseline
-deepTree
-  242  μs ±  23 μs, 48% less than baseline
-manyAttributes
-  811  μs ±  79 μs, 58% less than baseline
-customAttribute
-  1.68 ms ± 135 μs, 56% less than baseline
-```
+If you are not convinced by synthetic data, you can look at the benchmarks
+for [`blaze-markup-linear`](https://hackage.haskell.org/package/blaze-markup-linears#readme),
+which demonstrate at least 5x speed up over the original `blaze-markup`.
 
 ## Benchmarks for `ByteString`
 
