@@ -17,6 +17,8 @@ module Data.Text.Builder.Linear.Char (
   center,
 ) where
 
+import Control.Exception (ArithException (Overflow), throw)
+import Data.Bits (shiftR)
 import Data.Char (isAscii)
 import Data.Text.Array qualified as A
 import Data.Text.Internal.Encoding.Utf8 (ord2, ord3, ord4, utf8Length)
@@ -101,12 +103,16 @@ unsafePrependCharM marr off c = case utf8Length c of
 -- >>> runBuffer (\b -> prependChars 3 'x' (b |>. 'A'))
 -- "xxxA"
 --
+-- The count must be below @(maxBound :: Word) / 8@, so that even the widest UTF-8 'Char'
+-- do not overflow the pointer size.
+--
 -- __Warning:__ In contrast to 'Data.Text.Lazy.Builder.singleton', it is the
 -- responsibility of the caller to sanitize surrogate code points with
 -- 'Data.Text.Internal.safe'.
 prependChars ∷ Word → Char → Buffer ⊸ Buffer
 prependChars count ch buff
   | count == 0 = buff
+  | count >= maxBound `shiftR` 3 = throw Overflow buff
   | otherwise =
       case utf8Length ch of
         cLen → case cLen * fromIntegral count of
@@ -125,12 +131,16 @@ prependChars count ch buff
 -- >>> runBuffer (\b -> appendChars 3 'x' (b |>. 'A'))
 -- "Axxx"
 --
+-- The count must be below @(maxBound :: Word) / 8@, so that even the widest UTF-8 'Char'
+-- do not overflow the pointer size.
+--
 -- __Warning:__ In contrast to 'Data.Text.Lazy.Builder.singleton', it is the
 -- responsibility of the caller to sanitize surrogate code points with
 -- 'Data.Text.Internal.safe'.
 appendChars ∷ Word → Char → Buffer ⊸ Buffer
 appendChars count ch buff
   | count == 0 = buff
+  | count >= maxBound `shiftR` 3 = throw Overflow buff
   | otherwise =
       case utf8Length ch of
         cLen → case cLen * fromIntegral count of

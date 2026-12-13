@@ -71,6 +71,8 @@ module Data.Text.Builder.Linear.Buffer (
   (%<|),
 ) where
 
+import Control.Exception (ArithException (Overflow), throw)
+import Data.Bits (shiftR)
 import Data.Text.Array qualified as A
 import Data.Text.Internal (Text (..))
 import GHC.Exts (Addr#, Int (..), Ptr (..), cstringLength#, setByteArray#)
@@ -166,36 +168,46 @@ addr# #<| buffer =
 {-# INLINE (<|#) #-}
 
 -- | Append given number of spaces.
+--
+-- The number must be below @(maxBound :: Word) / 2@.
 (|>…) ∷ Buffer ⊸ Word → Buffer
 
 infixr 6 |>…
-buf |>… 0 = buf
-buffer |>… (fromIntegral → spaces@(I# spaces#)) =
-  appendExact
-    spaces
-    ( \(A.MutableByteArray dst#) (I# dstOff#) →
-        ST
-          ( \s# →
-              (# setByteArray# dst# dstOff# spaces# 32# s#, () #)
-          )
-    )
-    buffer
+buffer |>… 0 = buffer
+buffer |>… n
+  | n >= maxBound `shiftR` 1 = throw Overflow buffer
+  | otherwise =
+      let !spaces@(I# spaces#) = fromIntegral n
+       in appendExact
+            spaces
+            ( \(A.MutableByteArray dst#) (I# dstOff#) →
+                ST
+                  ( \s# →
+                      (# setByteArray# dst# dstOff# spaces# 32# s#, () #)
+                  )
+            )
+            buffer
 
 -- | Prepend given number of spaces.
+--
+-- The number must be below @(maxBound :: Word) / 2@.
 (…<|) ∷ Word → Buffer ⊸ Buffer
 
 infixr 6 …<|
-0 …<| buf = buf
-(fromIntegral → spaces@(I# spaces#)) …<| buffer =
-  prependExact
-    spaces
-    ( \(A.MutableByteArray dst#) (I# dstOff#) →
-        ST
-          ( \s# →
-              (# setByteArray# dst# dstOff# spaces# 32# s#, () #)
-          )
-    )
-    buffer
+0 …<| buffer = buffer
+n …<| buffer
+  | n >= maxBound `shiftR` 1 = throw Overflow buffer
+  | otherwise =
+      let !spaces@(I# spaces#) = fromIntegral n
+       in prependExact
+            spaces
+            ( \(A.MutableByteArray dst#) (I# dstOff#) →
+                ST
+                  ( \s# →
+                      (# setByteArray# dst# dstOff# spaces# 32# s#, () #)
+                  )
+            )
+            buffer
 
 -- | This is just a normal 'Data.List.foldl'', but with a linear arrow
 -- and unlifted accumulator.

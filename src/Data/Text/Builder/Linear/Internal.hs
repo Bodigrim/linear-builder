@@ -33,6 +33,8 @@ module Data.Text.Builder.Linear.Internal (
   (><),
 ) where
 
+import Control.Exception (ArithException (Overflow), throw)
+import Control.Monad (when)
 import Data.ByteString.Internal (ByteString (..))
 import Data.Text qualified as T
 import Data.Text.Array qualified as A
@@ -244,11 +246,13 @@ appendBounded
   ⊸ Buffer
 appendBounded maxSrcLen appender (Buffer (Text dst dstOff dstLen)) = Buffer $ runST $ do
   let dstFullLen = sizeofByteArray dst
-      newFullLen = dstOff + 2 * (dstLen + maxSrcLen)
   newM ←
-    if dstOff + dstLen + maxSrcLen <= dstFullLen
+    if maxSrcLen <= dstFullLen - (dstOff + dstLen)
       then unsafeThaw dst
       else do
+        let newFullLen = dstOff + 2 * (dstLen + maxSrcLen)
+        when (newFullLen <= dstFullLen) $
+          throw Overflow
         tmpM ← (if isPinned dst then A.newPinned else A.new) newFullLen
         A.copyI dstLen tmpM dstOff dst dstOff
         pure tmpM
@@ -277,11 +281,13 @@ appendBounded'
   ⊸ Buffer
 appendBounded' maxSrcLen writer (Buffer (Text dst dstOff dstLen)) = Buffer $ runST $ do
   let dstFullLen = sizeofByteArray dst
-      newFullLen = dstOff + 2 * (dstLen + maxSrcLen)
   newM ←
-    if dstOff + dstLen + maxSrcLen <= dstFullLen
+    if maxSrcLen <= dstFullLen - (dstOff + dstLen)
       then unsafeThaw dst
       else do
+        let newFullLen = dstOff + 2 * (dstLen + maxSrcLen)
+        when (newFullLen <= dstFullLen) $
+          throw Overflow
         tmpM ← (if isPinned dst then A.newPinned else A.new) newFullLen
         A.copyI dstLen tmpM dstOff dst dstOff
         pure tmpM
@@ -346,6 +352,8 @@ prependBounded maxSrcLen prepender appender (Buffer (Text dst dstOff dstLen))
       let dstFullLen = sizeofByteArray dst
           newOff = dstLen + maxSrcLen
           newFullLen = 2 * newOff + (dstFullLen - dstOff - dstLen)
+      when (newFullLen <= dstFullLen) $
+        throw Overflow
       newM ← (if isPinned dst then A.newPinned else A.new) newFullLen
       srcLen ← appender newM newOff
       A.copyI dstLen newM (newOff + srcLen) dst dstOff
@@ -376,6 +384,8 @@ prependBounded' maxSrcLen prepender (Buffer (Text dst dstOff dstLen))
       let dstFullLen = sizeofByteArray dst
           off = dstLen + 2 * maxSrcLen
           newFullLen = off + (dstFullLen - dstOff)
+      when (newFullLen <= dstFullLen) $
+        throw Overflow
       newM ← (if isPinned dst then A.newPinned else A.new) newFullLen
       srcLen ← prepender newM off
       A.copyI dstLen newM off dst dstOff
