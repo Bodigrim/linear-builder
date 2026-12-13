@@ -186,7 +186,19 @@ newEmptyBuffer (Buffer t@(Text arr _ _)) =
 -- Note the unboxed tuple: t'Buffer' is an unlifted datatype,
 -- so it cannot be put into @(..., ...)@.
 dupBuffer ∷ Buffer ⊸ (# Buffer, Buffer #)
-dupBuffer (Buffer x) = (# Buffer x, Buffer (T.copy x) #)
+dupBuffer (Buffer x) = (# Buffer x, Buffer (copyAndPreservePinnedness x) #)
+
+-- | Same as 'Data.Text.copy', but preserving pinnedness of the underlying array.
+-- This is important if we are under `runBufferBS` computation.
+copyAndPreservePinnedness ∷ Text → Text
+copyAndPreservePinnedness (Text arr _ 0) = if isPinned arr then memptyPinned else mempty
+copyAndPreservePinnedness (Text arr off len) = Text (A.run go) 0 len
+  where
+    go ∷ ST s (A.MArray s)
+    go = do
+      marr ← (if isPinned arr then A.newPinned else A.new) len
+      A.copyI len marr 0 arr off
+      pure marr
 
 -- | Consume buffer linearly,
 -- similar to
@@ -420,10 +432,12 @@ prependExact srcLen appender =
 
 infix 6 ><
 Buffer (Text left leftOff leftLen) >< Buffer (Text right rightOff rightLen) = Buffer $ runST $ do
-  let leftFullLen = sizeofByteArray left
+  let leftPinned = isPinned left
+      rightPinned = isPinned right
+      leftFullLen = sizeofByteArray left
       rightFullLen = sizeofByteArray right
-      canCopyToLeft = leftOff + leftLen + rightLen <= leftFullLen
-      canCopyToRight = leftLen <= rightOff
+      canCopyToLeft = leftOff + leftLen + rightLen <= leftFullLen && (leftPinned || not rightPinned)
+      canCopyToRight = leftLen <= rightOff && (rightPinned || not leftPinned)
       shouldCopyToLeft = canCopyToLeft && (not canCopyToRight || leftLen >= rightLen)
   if shouldCopyToLeft
     then do
